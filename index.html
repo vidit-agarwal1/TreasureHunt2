@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DoCW Treasure Hunt — Live Leaderboard</title>
+<link rel="icon" type="image/png" href="docw-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+<!-- Firebase (compat build — no bundler needed, works straight from GitHub Pages) -->
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="brand">
+    <img class="docw-logo" src="docw-logo.png" alt="DoCW — Department of Creative Works logo">
+    <div class="brand-divider" aria-hidden="true"></div>
+    <div class="compass" aria-hidden="true">
+      <svg viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="46" fill="none" stroke="#C6A15B" stroke-width="2" opacity="0.55"/>
+        <circle cx="50" cy="50" r="38" fill="none" stroke="#C6A15B" stroke-width="1" opacity="0.35"/>
+        <text x="50" y="16" text-anchor="middle" font-family="JetBrains Mono" font-size="8" fill="#E0BD7A">N</text>
+        <text x="50" y="90" text-anchor="middle" font-family="JetBrains Mono" font-size="8" fill="#C6A15B" opacity="0.6">S</text>
+        <text x="12" y="53" text-anchor="middle" font-family="JetBrains Mono" font-size="8" fill="#C6A15B" opacity="0.6">W</text>
+        <text x="88" y="53" text-anchor="middle" font-family="JetBrains Mono" font-size="8" fill="#C6A15B" opacity="0.6">E</text>
+        <g class="needle" id="compassNeedle">
+          <polygon points="50,14 45,50 50,50" fill="#B5502E"/>
+          <polygon points="50,86 55,50 50,50" fill="#EFE3C8"/>
+        </g>
+        <circle cx="50" cy="50" r="3.5" fill="#0D2B26" stroke="#C6A15B" stroke-width="1.5"/>
+      </svg>
+    </div>
+    <div>
+      <span class="presents">Department of Creative Works presents</span>
+      <span class="eyebrow">Live Leaderboard</span>
+      <h1 id="eventTitle">Treasure Hunt</h1>
+    </div>
+  </div>
+  <nav class="nav-pills">
+    <span class="pill-link" id="statusPill"><span class="live-dot offline" id="liveDot"></span><span id="statusText">Connecting…</span></span>
+    <a class="pill-link" id="navBoard" href="#board">Leaderboard</a>
+    <a class="pill-link" id="navRules" href="#rules">Rulebook</a>
+    <a class="pill-link" id="navMagic" href="#magic">The Magic</a>
+    <a class="pill-link" id="navAdmin" href="#admin">Committee</a>
+  </nav>
+</header>
+
+<div id="configBanner" class="banner" hidden>
+  Running in <b>demo mode</b> — scores are only stored in this browser. To make the board live for everyone,
+  add your Firebase project keys inside <code>index.html</code> (see the <code>firebaseConfig</code> section near the top of the script,
+  and <code>README.md</code> for the 5‑minute setup).
+</div>
+
+<main class="wrap">
+
+  <!-- ============ PUBLIC LEADERBOARD ============ -->
+  <section id="boardView">
+    <div class="search-row">
+      <input type="text" class="search-input" id="publicSearch" placeholder="Find your team…">
+    </div>
+
+    <div class="podium" id="podium"></div>
+
+    <div class="board-list" id="boardList"></div>
+  </section>
+
+  <!-- ============ RULEBOOK ============ -->
+  <section id="rulesView" hidden>
+
+    <div class="rules-hero">
+      <span class="kicker">DoCW Official Rulebook</span>
+      <h2>Treasure Gamble</h2>
+      <p>An 8-round relay that tests your team's physical and mental agility, and your risk management. Success takes flawless communication between base and field — balancing high-value tasks against the clock.</p>
+    </div>
+
+    <hr class="rules-divider">
+
+    <div class="section-label">Team Roles</div>
+    <div class="role-grid">
+      <div class="role-card inside">
+        <div class="role-icon">IM</div>
+        <h3>The Inside Member</h3>
+        <span class="role-sub">Control Room</span>
+        <p>Stays isolated at base for the whole event. Draws tasks from the difficulty bowl and relays instructions to the Outside Team. While the team runs the course, the Inside Member gets exclusive access to mini-games — a chance to gamble the team's current points for a shot at multiplying their score.</p>
+      </div>
+      <div class="role-card outside">
+        <div class="role-icon">FN</div>
+        <h3>The Outside Team</h3>
+        <span class="role-sub">Field Navigators</span>
+        <p>Navigate across campus to each waypoint and execute whatever physical or mental challenge the Inside Member calls out. Every task must be performed in front of a designated DoCW core member on-site to validate completion and earn points.</p>
+      </div>
+    </div>
+
+    <hr class="rules-divider">
+
+    <div class="section-label">The 8-Round Cycle</div>
+    <div class="cycle-flow">
+      <div class="cycle-step">
+        <div class="step-num">1</div>
+        <h4>Draw &amp; Relay</h4>
+        <p>The Inside Member selects a task difficulty — Easy, Medium, or Hard — from the bowl, then communicates the specific challenge to the team waiting at their current location.</p>
+      </div>
+      <div class="cycle-step">
+        <div class="step-num">2</div>
+        <h4>Execute or Bail</h4>
+        <p>The Outside Team attempts the task. If it looks too difficult or time-consuming, they can strategically skip it. Skipping saves time, but incurs a strict point penalty.</p>
+      </div>
+      <div class="cycle-step">
+        <div class="step-num">3</div>
+        <h4>The Clue</h4>
+        <p>Once the task is completed (or officially skipped), the on-site core member hands over a clue directing the team to their next hidden location.</p>
+      </div>
+      <div class="cycle-step">
+        <div class="step-num">4</div>
+        <h4>Reset &amp; Repeat</h4>
+        <p>On arrival at the new location, the Outside Team relays the news back to the Inside Member, triggering the next draw.</p>
+        <span class="cycle-note">This cycle repeats exactly 8 times.</span>
+      </div>
+    </div>
+
+    <hr class="rules-divider">
+
+    <div class="section-label">Scoring System</div>
+    <div class="table-wrap">
+      <table class="scoring-table">
+        <thead>
+          <tr><th>Action</th><th>Points Awarded</th><th>Skip Penalty</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="action"><span class="diff-dot neutral"></span>Arrival at new location</td>
+            <td class="points">+100</td>
+            <td class="dash">—</td>
+          </tr>
+          <tr>
+            <td class="action"><span class="diff-dot easy"></span>Easy Task</td>
+            <td class="points">+100</td>
+            <td class="penalty">−30</td>
+          </tr>
+          <tr>
+            <td class="action"><span class="diff-dot medium"></span>Medium Task</td>
+            <td class="points">+150</td>
+            <td class="penalty">−50</td>
+          </tr>
+          <tr>
+            <td class="action"><span class="diff-dot hard"></span>Hard Task</td>
+            <td class="points">+400</td>
+            <td class="penalty">−200</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <hr class="rules-divider">
+
+    <div class="section-label">Speed Bonus — First to Reach Final Location</div>
+    <div class="bonus-grid">
+      <div class="bonus-card first">
+        <div class="medal">I</div>
+        <div class="place">1st Place</div>
+        <div class="pts">+500</div>
+      </div>
+      <div class="bonus-card second">
+        <div class="medal">II</div>
+        <div class="place">2nd Place</div>
+        <div class="pts">+300</div>
+      </div>
+      <div class="bonus-card third">
+        <div class="medal">III</div>
+        <div class="place">3rd Place</div>
+        <div class="pts">+200</div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ============ THE MAGIC (about DoCW) ============ -->
+  <section id="magicView" hidden>
+    <div class="event-grid">
+
+      <div class="event-card here">
+        <span class="here-tag">You are here</span>
+        <div class="event-icon">🗺️</div>
+        <h4>Treasure Hunt</h4>
+        <p>Our pre-induction flagship — clue chains, campus-wide chaos, and the exact 8-round relay this scoreboard is tracking right now.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🏎️</div>
+        <h4>Go-Karting</h4>
+        <p>Real karts, real corners, real bragging rights.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🎧</div>
+        <h4>Silent Disco</h4>
+        <p>Three channels, one dance floor, headphones mandatory.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🪩</div>
+        <h4>Glow Party</h4>
+        <p>Blacklights, neon paint, and a campus that glows after dark.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🎯</div>
+        <h4>Adventure Zone</h4>
+        <p>Bubble soccer, racing simulators, a mechanical bull, and archery — all in one afternoon.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">💃🕺</div>
+        <h4>Prom</h4>
+        <p>Fairy lights, a dressed-up campus, one night everyone remembers.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🥁</div>
+        <h4>Fake Sangeet</h4>
+        <p>Traditional fits, a full wedding-style dance floor, zero actual wedding.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🎉</div>
+        <h4>Freshers' Party</h4>
+        <p>Every new batch's first big night out on campus.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🏏</div>
+        <h4>IPL Auction</h4>
+        <p>Mock player auctions, team budgets, and real courtroom-level drama over base prices.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">⚽</div>
+        <h4>Football Transfer</h4>
+        <p>Scout talent, bid aggressively, and build your ultimate squad without breaking the bank.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🎨</div>
+        <h4>Paintball</h4>
+        <p>Full gear, real teams, paint that does not wash out easily.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🔫</div>
+        <h4>Laser Tag</h4>
+        <p>Tactical, competitive, and surprisingly serious for a game played with lasers.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🛸</div>
+        <h4>Techno Night</h4>
+        <p>DJ sets and a dance floor that does not stop.</p>
+      </div>
+      
+      <div class="event-card">
+        <div class="event-icon">🎛️</div>
+        <h4>Boiler Room</h4>
+        <p>Intimate, high-energy underground DJ sets with the crowd right up on the decks.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🍹</div>
+        <h4>Drinkathon</h4>
+        <p>A themed social night built around mixology and competition.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🍕</div>
+        <h4>Hogathon</h4>
+        <p>An overnight ideation marathon for campus's creative crowd.</p>
+      </div>
+      
+      <div class="event-card">
+        <div class="event-icon">🎭</div>
+        <h4>Theme Party</h4>
+        <p>Dress to the theme, commit to the bit, and own the night.</p>
+      </div>
+
+      <div class="event-card">
+        <div class="event-icon">🥥</div>
+        <h4>Nareal Awards</h4>
+        <p>DoCW's own awards night, celebrating the year's stand-out teams and moments.</p>
+      </div>
+      
+      <div class="event-card">
+        <div class="event-icon">🔐</div>
+        <h4>Escape Room</h4>
+        <p>Crack the codes, solve the puzzles, and break out before time runs out.</p>
+      </div>
+      
+      <div class="event-card">
+        <div class="event-icon">🕵️‍♂️</div>
+        <h4>Crime Scene Investigation</h4>
+        <p>Follow the clues, analyze the evidence, and catch the culprit.</p>
+      </div>
+      
+      <div class="event-card">
+        <div class="event-icon">🎲</div>
+        <h4>Casino Royale</h4>
+        <p>High stakes, card counting, and absolute bluffing.</p>
+      </div>
+      
+      <div class="event-card">
+        <div class="event-icon">🏓</div>
+        <h4>Glow Pickleball</h4>
+        <p>Neon courts, glowing paddles, and fast-paced rallies after dark.</p>
+      </div>
+
+    </div>
+    
+
+    
+
+    <hr class="rules-divider">
+
+    <div class="section-label">How The Magic Happens</div>
+    <div class="domain-grid">
+      <div class="domain-card">
+        <div class="role-icon">EM</div>
+        <h4>Event Management</h4>
+        <p>Planning, logistics, marketing, and execution — organizing successful events end to end.</p>
+      </div>
+      <div class="domain-card">
+        <div class="role-icon">CA</div>
+        <h4>Calling</h4>
+        <p>Securing top-notch services while sharpening negotiation and vendor-management skills.</p>
+      </div>
+      <div class="domain-card">
+        <div class="role-icon">DS</div>
+        <h4>Designing</h4>
+        <p>Crafting the eye-catching posters and visuals that drive every PR push.</p>
+      </div>
+      <div class="domain-card">
+        <div class="role-icon">VE</div>
+        <h4>Video Editing</h4>
+        <p>Storytelling through video, from basic cuts to advanced visual effects.</p>
+      </div>
+    </div>
+
+    <div class="magic-closer">
+      No pre-requisites. Just curiosity, teamwork, and a willingness to build something unforgettable — welcome to the DoCW family.
+    </div>
+
+  </section>
+
+  <!-- ============ ADMIN LOGIN ============ -->
+  <section id="adminLoginView" hidden>
+    <div class="admin-login">
+      <h2>Committee Access</h2>
+      <p>Enter the organiser password to add teams and update scores.</p>
+      <input type="password" id="passwordInput" placeholder="Password" autocomplete="off">
+      <div class="error-text" id="loginError"></div>
+      <button class="btn full" id="loginBtn">Unlock</button>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN DASHBOARD ============ -->
+  <section id="adminView" hidden>
+    <div class="admin-topbar">
+      <h2>Scoring Console</h2>
+      <span class="logout-link" id="logoutBtn">Lock &amp; exit</span>
+    </div>
+
+    <div class="panel">
+      <h3>Add a team</h3>
+      <div class="row-inline">
+        <input type="text" id="singleTeamInput" placeholder="Team name">
+        <button class="btn" id="addSingleTeamBtn">Add team</button>
+      </div>
+      <p class="hint">Setting up all ~75 teams at once? Paste one name per line below.</p>
+      <textarea id="bulkTeamInput" placeholder="Team Alpha&#10;Team Bravo&#10;Team Charlie&#10;…"></textarea>
+      <div class="row-inline" style="margin-top:8px;">
+        <button class="btn ghost" id="bulkAddBtn">Add all from list</button>
+      </div>
+    </div>
+
+    <div class="panel" style="padding-bottom:6px;">
+      <h3>Team scores</h3>
+      <div class="row-inline" style="margin-bottom:10px;">
+        <input type="text" id="adminSearch" placeholder="Search teams…">
+      </div>
+      <div id="adminList"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>DoCW — Department of Creative Works · Treasure Hunt Leaderboard · scores sync live via Firebase</footer>
+
+<div id="toast">
+  <span id="toastMsg"></span>
+  <span class="undo-btn" id="toastUndo">Undo</span>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
